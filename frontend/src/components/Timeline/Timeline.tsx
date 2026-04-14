@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useCallback, type MutableRefObject } from 'react';
-import { Box, IconButton, Button, Stack, Typography, TextField, Paper } from '@mui/material';
-import { ChevronLeft, ChevronRight, Today } from '@mui/icons-material';
+import { useEffect, useRef, useState, useCallback, useLayoutEffect, type MutableRefObject } from 'react';
+import { Box, Button, Stack, Typography, TextField, Paper } from '@mui/material';
+import { Today } from '@mui/icons-material';
 import dayjs from 'dayjs';
 import { useData } from '../../store/DataContext';
 import TimelineHeader from './TimelineHeader';
@@ -27,21 +27,23 @@ interface QuickCreate {
 
 export interface TimelineProps {
   days: Dayjs[];
-  startDate: Dayjs;
-  endDate: Dayjs;
-  goBack: () => void;
-  goForward: () => void;
-  goToday: () => void;
+  rangeStart: Dayjs;
+  rangeEnd: Dayjs;
+  expandLeft: (numDays: number) => void;
+  expandRight: (numDays: number) => void;
+  scrollToToday: (container: HTMLElement) => void;
   getTaskPosition: (start: string, end: string) => { left: number; width: number };
   dateFromX: (x: number) => Dayjs;
-  todayOffset: number | null;
+  todayOffset: number;
+  pendingScrollAdjust: React.MutableRefObject<number>;
   DAY_WIDTH: number;
   EMPLOYEE_COL_WIDTH: number;
-  VISIBLE_DAYS: number;
+  EXPAND_DAYS: number;
+  PRELOAD_THRESHOLD: number;
 }
 
-export default function Timeline({ days, startDate, endDate, goBack, goForward, goToday, getTaskPosition, dateFromX, todayOffset, DAY_WIDTH, EMPLOYEE_COL_WIDTH, VISIBLE_DAYS }: TimelineProps) {
-  const { employees, tasks, portfolios, jiraBaseUrl, loadTasks, moveTask, addTask } = useData();
+export default function Timeline({ days, rangeStart, rangeEnd, expandLeft, expandRight, scrollToToday, getTaskPosition, dateFromX, todayOffset, pendingScrollAdjust, DAY_WIDTH, EMPLOYEE_COL_WIDTH, EXPAND_DAYS, PRELOAD_THRESHOLD }: TimelineProps) {
+  const { employees, tasks, portfolios, jiraBaseUrl, loadTasks, moveTask, addTask, isLoading } = useData();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [editTask, setEditTask] = useState<Task | null>(null);
   const [createData, setCreateData] = useState<{ employee_id: string; start_date: string; end_date: string } | null>(null);
@@ -58,6 +60,10 @@ export default function Timeline({ days, startDate, endDate, goBack, goForward, 
   const resizeRef = useRef<{ task: Task; startX: number; originalEnd: string } | null>(null);
   const [resizePreview, setResizePreview] = useState<{ taskId: string; daysDiff: number } | null>(null);
 
+  // Infinite scroll state
+  const isExpandingRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+
   // Track window listeners for cleanup on unmount
   const listenersRef: MutableRefObject<Array<[string, EventListener]>> = useRef([]);
   useEffect(() => {
@@ -69,9 +75,59 @@ export default function Timeline({ days, startDate, endDate, goBack, goForward, 
     };
   }, []);
 
+  // Initial load + scroll to today
   useEffect(() => {
-    loadTasks(startDate.format('YYYY-MM-DD'), endDate.format('YYYY-MM-DD'));
-  }, [startDate, endDate, loadTasks]);
+    const container = scrollRef.current;
+    if (!container) return;
+    loadTasks(rangeStart.format('YYYY-MM-DD'), rangeEnd.format('YYYY-MM-DD'));
+    scrollToToday(container);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Compensate scroll position when days are prepended (expandLeft)
+  useLayoutEffect(() => {
+    const container = scrollRef.current;
+    if (!container || pendingScrollAdjust.current === 0) return;
+    container.scrollLeft += pendingScrollAdjust.current;
+    pendingScrollAdjust.current = 0;
+  }, [days, pendingScrollAdjust]);
+
+  // Scroll event handler — trigger expansion when approaching edges
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      if (rafRef.current !== null) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        if (!scrollRef.current || isExpandingRef.current) return;
+        const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
+
+        if (scrollLeft < PRELOAD_THRESHOLD) {
+          isExpandingRef.current = true;
+          expandLeft(EXPAND_DAYS);
+          loadTasks(
+            rangeStart.subtract(EXPAND_DAYS, 'day').format('YYYY-MM-DD'),
+            rangeStart.format('YYYY-MM-DD')
+          ).finally(() => { isExpandingRef.current = false; });
+        } else if (scrollLeft > scrollWidth - clientWidth - PRELOAD_THRESHOLD) {
+          isExpandingRef.current = true;
+          expandRight(EXPAND_DAYS);
+          loadTasks(
+            rangeEnd.format('YYYY-MM-DD'),
+            rangeEnd.add(EXPAND_DAYS, 'day').format('YYYY-MM-DD')
+          ).finally(() => { isExpandingRef.current = false; });
+        }
+      });
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      container.removeEventListener('scroll', handleScroll);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [rangeStart, rangeEnd, expandLeft, expandRight, loadTasks, PRELOAD_THRESHOLD, EXPAND_DAYS]);
 
   const handleTaskClick = useCallback((task: Task) => {
     if (didDragRef.current) { didDragRef.current = false; return; }
@@ -236,32 +292,31 @@ export default function Timeline({ days, startDate, endDate, goBack, goForward, 
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Navigation */}
       <Stack direction="row" alignItems="center" justifyContent="center" spacing={1} sx={{ py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
-        <IconButton onClick={goBack}><ChevronLeft /></IconButton>
-        <Button startIcon={<Today />} size="small" onClick={goToday}>Сегодня</Button>
+        <Button startIcon={<Today />} size="small" onClick={() => scrollRef.current && scrollToToday(scrollRef.current)}>Сегодня</Button>
         <Typography variant="body2" color="text.secondary">
-          {startDate.format('D MMM')} — {endDate.format('D MMM YYYY')}
+          {rangeStart.format('D MMM YYYY')} — {rangeEnd.format('D MMM YYYY')}
         </Typography>
-        <IconButton onClick={goForward}><ChevronRight /></IconButton>
+        {isLoading && (
+          <Typography variant="caption" color="text.secondary">загрузка...</Typography>
+        )}
       </Stack>
 
       {/* Grid */}
       <Box ref={scrollRef} sx={{ flexGrow: 1, overflow: 'auto', position: 'relative' }}>
-        <Box ref={gridRef} sx={{ position: 'relative', minWidth: EMPLOYEE_COL_WIDTH + VISIBLE_DAYS * DAY_WIDTH }}>
+        <Box ref={gridRef} sx={{ position: 'relative', minWidth: EMPLOYEE_COL_WIDTH + days.length * DAY_WIDTH }}>
           <TimelineHeader days={days} dayWidth={DAY_WIDTH} employeeColWidth={EMPLOYEE_COL_WIDTH} />
 
           {/* Today marker */}
-          {todayOffset !== null && (
-            <Box sx={{
-              position: 'absolute',
-              left: EMPLOYEE_COL_WIDTH + todayOffset,
-              top: 0,
-              bottom: 0,
-              width: 2,
-              bgcolor: 'error.main',
-              zIndex: 1,
-              pointerEvents: 'none',
-            }} />
-          )}
+          <Box sx={{
+            position: 'absolute',
+            left: EMPLOYEE_COL_WIDTH + todayOffset,
+            top: 0,
+            bottom: 0,
+            width: 2,
+            bgcolor: 'error.main',
+            zIndex: 1,
+            pointerEvents: 'none',
+          }} />
 
           {employees.length === 0 ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', py: 8 }}>
@@ -277,7 +332,7 @@ export default function Timeline({ days, startDate, endDate, goBack, goForward, 
                 tasks={tasks.filter((t) => t.employee_id === emp.id)}
                 dayWidth={DAY_WIDTH}
                 employeeColWidth={EMPLOYEE_COL_WIDTH}
-                totalDays={VISIBLE_DAYS}
+                totalDays={days.length}
                 getTaskPosition={getTaskPosition}
                 resizePreview={resizePreview}
                 onTaskClick={handleTaskClick}
@@ -305,7 +360,7 @@ export default function Timeline({ days, startDate, endDate, goBack, goForward, 
                     Портфолио
                   </Typography>
                 </Box>
-                <Box sx={{ width: VISIBLE_DAYS * DAY_WIDTH }} />
+                <Box sx={{ width: days.length * DAY_WIDTH }} />
               </Box>
               {portfolios.map((p) => (
                 <PortfolioRow
@@ -314,7 +369,7 @@ export default function Timeline({ days, startDate, endDate, goBack, goForward, 
                   jiraBaseUrl={jiraBaseUrl}
                   dayWidth={DAY_WIDTH}
                   employeeColWidth={EMPLOYEE_COL_WIDTH}
-                  totalDays={VISIBLE_DAYS}
+                  totalDays={days.length}
                   getTaskPosition={getTaskPosition}
                 />
               ))}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { employeesApi, tagsApi, tasksApi, portfoliosApi, jiraApi } from '../api/endpoints';
 import { useAuth } from './AuthContext';
 import type { Employee, Tag, Task, Portfolio } from '../types';
@@ -9,6 +9,7 @@ interface DataState {
   tasks: Task[];
   portfolios: Portfolio[];
   jiraBaseUrl: string;
+  isLoading: boolean;
   loadEmployees: () => Promise<void>;
   loadTags: () => Promise<void>;
   loadTasks: (startDate?: string, endDate?: string) => Promise<void>;
@@ -36,6 +37,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   const [jiraBaseUrl, setJiraBaseUrl] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+
+  const loadedRangeRef = useRef<{ start: string; end: string } | null>(null);
 
   const loadEmployees = useCallback(async () => {
     const { data } = await employeesApi.list();
@@ -48,8 +52,31 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadTasks = useCallback(async (startDate?: string, endDate?: string) => {
-    const { data } = await tasksApi.list(startDate, endDate);
-    setTasks(data);
+    if (!startDate || !endDate) {
+      const { data } = await tasksApi.list();
+      setTasks(data);
+      loadedRangeRef.current = null;
+      return;
+    }
+
+    const loaded = loadedRangeRef.current;
+    if (loaded && startDate >= loaded.start && endDate <= loaded.end) return;
+
+    setIsLoading(true);
+    try {
+      const { data } = await tasksApi.list(startDate, endDate);
+      setTasks((prev) => {
+        const map = new Map(prev.map((t) => [t.id, t]));
+        data.forEach((t) => map.set(t.id, t));
+        return [...map.values()];
+      });
+      loadedRangeRef.current = {
+        start: loaded ? (startDate < loaded.start ? startDate : loaded.start) : startDate,
+        end: loaded ? (endDate > loaded.end ? endDate : loaded.end) : endDate,
+      };
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   const loadPortfolios = useCallback(async () => {
@@ -133,7 +160,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   return (
     <DataContext.Provider value={{
-      employees, tags, tasks, portfolios, jiraBaseUrl,
+      employees, tags, tasks, portfolios, jiraBaseUrl, isLoading,
       loadEmployees, loadTags, loadTasks, loadPortfolios, syncPortfolios, clearPortfolios,
       addEmployee, updateEmployee, deleteEmployee,
       addTag, updateTag, deleteTag,
