@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
@@ -14,7 +16,7 @@ ACCESS_MAX_AGE = settings.access_token_expire_minutes * 60
 REFRESH_MAX_AGE = settings.refresh_token_expire_days * 86400
 
 
-def _set_auth_cookies(response: Response, user_id: str) -> None:
+def _set_auth_cookies(response: Response, user_id: uuid.UUID) -> None:
     access = create_access_token(user_id)
     refresh = create_refresh_token(user_id)
     response.set_cookie(
@@ -35,7 +37,7 @@ def register(body: RegisterRequest, response: Response, db: Session = Depends(ge
     db.add(user)
     db.commit()
     db.refresh(user)
-    _set_auth_cookies(response, str(user.id))
+    _set_auth_cookies(response, user.id)
     return {"status": "ok"}
 
 
@@ -44,7 +46,7 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
     user = db.query(User).filter(User.email == body.email).first()
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    _set_auth_cookies(response, str(user.id))
+    _set_auth_cookies(response, user.id)
     return {"status": "ok"}
 
 
