@@ -1,5 +1,14 @@
 export type { Employee } from '../entities/employee';
 export type { Tag } from '../entities/tag';
+export type { Portfolio } from '../entities/portfolio';
+export {
+  DayType,
+} from '../entities/calendar';
+export type {
+  CalendarDay,
+  CalendarYearResponse,
+  CalendarResponse,
+} from '../entities/calendar';
 
 import type { Tag } from '../entities/tag';
 
@@ -12,38 +21,4 @@ export interface Task {
   tags: Tag[];
   portfolio: { id: string; jira_key: string; summary: string; color: string } | null;
   created_at: string;
-}
-
-export interface Portfolio {
-  id: string;
-  jira_key: string;
-  summary: string;
-  status: string;
-  color: string;
-  start_date: string | null;
-  end_date: string | null;
-  team_name: string;
-  fetched_at: string;
-}
-
-export const DayType = {
-  Workday: 0,
-  Holiday: 1,
-  WorkingWeekend: 4,
-} as const;
-export type DayType = typeof DayType[keyof typeof DayType];
-
-export interface CalendarDay {
-  date: string;
-  type: DayType;
-}
-
-export interface CalendarYearResponse {
-  year: number;
-  days: CalendarDay[];
-  source: 'isdayoff' | 'fallback';
-}
-
-export interface CalendarResponse {
-  years: CalendarYearResponse[];
 }

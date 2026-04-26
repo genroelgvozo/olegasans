@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react';
-import { calendarApi, portfoliosApi, jiraApi, tasksApi } from '../api/endpoints';
+import { tasksApi } from '../api/endpoints';
 import { useAuth } from './AuthContext';
 import {
   useCreateEmployeeMutation,
@@ -15,7 +15,15 @@ import {
   useUpdateTagMutation,
   type Tag,
 } from '../entities/tag';
-import type { DayType, Task, Portfolio } from '../types';
+import {
+  useClearPortfoliosMutation,
+  useJiraStatusQuery,
+  usePortfoliosQuery,
+  useSyncPortfoliosMutation,
+  type Portfolio,
+} from '../entities/portfolio';
+import { calendarApi } from '../entities/calendar';
+import type { DayType, Task } from '../types';
 
 interface DataState {
   employees: Employee[];
@@ -51,16 +59,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const employeesQuery = useEmployeesQuery({ enabled: isAuthenticated });
   const tagsQuery = useTagsQuery({ enabled: isAuthenticated });
+  const portfoliosQuery = usePortfoliosQuery({ enabled: isAuthenticated });
+  const jiraStatusQuery = useJiraStatusQuery({ enabled: isAuthenticated });
+
   const createEmployeeMut = useCreateEmployeeMutation();
   const updateEmployeeMut = useUpdateEmployeeMutation();
   const deleteEmployeeMut = useDeleteEmployeeMutation();
   const createTagMut = useCreateTagMutation();
   const updateTagMut = useUpdateTagMutation();
   const deleteTagMut = useDeleteTagMutation();
+  const syncPortfoliosMut = useSyncPortfoliosMutation();
+  const clearPortfoliosMut = useClearPortfoliosMutation();
 
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
-  const [jiraBaseUrl, setJiraBaseUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [calendarDays, setCalendarDays] = useState<Map<string, DayType>>(new Map());
 
@@ -75,7 +86,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (need.length === 0) return;
     need.forEach((y) => inflightYearsRef.current.add(y));
     try {
-      const { data } = await calendarApi.get(need);
+      const data = await calendarApi.get(need);
       setCalendarDays((prev) => {
         const next = new Map(prev);
         data.years.forEach((y) => y.days.forEach((d) => next.set(d.date, d.type)));
@@ -126,20 +137,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadPortfolios = useCallback(async () => {
-    const { data } = await portfoliosApi.list();
-    setPortfolios(data);
-  }, []);
+    await portfoliosQuery.refetch();
+  }, [portfoliosQuery]);
 
-  const syncPortfolios = useCallback(async (teamName: string) => {
-    const { data } = await portfoliosApi.sync(teamName);
-    setPortfolios(data.portfolios);
-    return data.portfolios;
-  }, []);
+  const syncPortfolios = useCallback(
+    async (teamName: string) => {
+      const result = await syncPortfoliosMut.mutateAsync(teamName);
+      return result.portfolios;
+    },
+    [syncPortfoliosMut],
+  );
 
-  const clearPortfolios = useCallback(async () => {
-    await portfoliosApi.clear();
-    setPortfolios([]);
-  }, []);
+  const clearPortfolios = useCallback(
+    () => clearPortfoliosMut.mutateAsync(),
+    [clearPortfoliosMut],
+  );
 
   const addEmployee = useCallback(
     (data: { name: string; position?: string; color?: string }) => createEmployeeMut.mutateAsync(data),
@@ -203,15 +215,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isAuthenticated) {
-      loadPortfolios();
-      jiraApi.status().then(({ data }) => setJiraBaseUrl(data.base_url || '')).catch(() => {});
       const y = new Date().getFullYear();
       ensureCalendarYears([y - 1, y, y + 1]);
     }
-  }, [isAuthenticated, loadPortfolios, ensureCalendarYears]);
+  }, [isAuthenticated, ensureCalendarYears]);
 
   const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data]);
   const tags = useMemo(() => tagsQuery.data ?? [], [tagsQuery.data]);
+  const portfolios = useMemo(() => portfoliosQuery.data ?? [], [portfoliosQuery.data]);
+  const jiraBaseUrl = jiraStatusQuery.data?.base_url ?? '';
 
   return (
     <DataContext.Provider value={{
