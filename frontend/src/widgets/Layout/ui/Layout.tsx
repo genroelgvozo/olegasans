@@ -1,6 +1,6 @@
 import { AppBar, Box, Button, Divider, Toolbar, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
-import { useAuth } from '../../../store/AuthContext';
+import { useLogoutMutation } from '../../../entities/user';
 import { PortfolioSyncForm } from '../../../features/portfolio-sync';
 
 interface LayoutProps {
@@ -10,7 +10,7 @@ interface LayoutProps {
 }
 
 export default function Layout({ children, onOpenEmployees, onOpenTags }: LayoutProps) {
-  const { logout } = useAuth();
+  const logoutMut = useLogoutMutation();
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
@@ -24,7 +24,9 @@ export default function Layout({ children, onOpenEmployees, onOpenTags }: Layout
           <Divider orientation="vertical" flexItem sx={{ mx: 1, borderColor: 'rgba(255,255,255,0.3)' }} />
           <PortfolioSyncForm />
           <Box sx={{ flexGrow: 1 }} />
-          <Button color="inherit" onClick={logout}>Выйти</Button>
+          <Button color="inherit" onClick={() => logoutMut.mutate()} disabled={logoutMut.isPending}>
+            Выйти
+          </Button>
         </Toolbar>
       </AppBar>
       <Box sx={{ flexGrow: 1, overflow: 'hidden' }}>

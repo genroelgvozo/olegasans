@@ -1,10 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
-import theme from './theme';
+import theme from './app/providers/theme';
 import QueryProvider from './app/providers/QueryProvider';
-import { AuthProvider } from './store/AuthContext';
-import ProtectedRoute from './components/Auth/ProtectedRoute';
+import AuthProvider from './app/providers/AuthProvider';
+import ProtectedRoute from './app/router/ProtectedRoute';
 import { LoginPage } from './pages/login';
 import { TimelinePage } from './pages/timeline';
 

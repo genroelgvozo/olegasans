@@ -1,10 +1,10 @@
+import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Box, CircularProgress } from '@mui/material';
-import { useAuth } from '../../store/AuthContext';
-import type { ReactNode } from 'react';
+import { useCurrentUser } from '../../entities/user';
 
 export default function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { data, isLoading } = useCurrentUser();
   if (isLoading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
@@ -12,6 +12,6 @@ export default function ProtectedRoute({ children }: { children: ReactNode }) {
       </Box>
     );
   }
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!data) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }

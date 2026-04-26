@@ -4,9 +4,16 @@ from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
-from app.config import settings
-from app.database import Base
-from app.models import User, Employee, Tag, Task, Portfolio  # noqa: F401
+from app.core.config import settings
+from app.core.database import Base
+
+# Import all models so SQLAlchemy registers them on Base.metadata
+# before alembic asks for autogenerate.
+from app.modules.users.models import User  # noqa: F401
+from app.modules.employees.models import Employee  # noqa: F401
+from app.modules.tags.models import Tag  # noqa: F401
+from app.modules.tasks.models import Task  # noqa: F401
+from app.modules.portfolios.models import Portfolio  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

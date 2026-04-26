@@ -33,7 +33,7 @@ export default defineConfig([
       ],
     },
     rules: {
-      'boundaries/element-types': ['warn', {
+      'boundaries/element-types': ['error', {
         default: 'allow',
         rules: [
           { from: 'shared', allow: ['shared'] },
@@ -44,22 +44,6 @@ export default defineConfig([
           { from: 'app', allow: ['shared', 'entities', 'features', 'widgets', 'pages', 'app'] },
         ],
       }],
-    },
-  },
-  {
-    // legacy папки (грандфазер): эти файлы переедут в FSD-структуру в фазах 1–4,
-    // до этого ослабляем правила, чтобы lint не блокировал миграцию.
-    files: [
-      'src/components/**/*.{ts,tsx}',
-      'src/store/**/*.{ts,tsx}',
-      'src/hooks/**/*.{ts,tsx}',
-      'src/api/**/*.{ts,tsx}',
-      'src/types/**/*.{ts,tsx}',
-    ],
-    rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
-      'react-hooks/set-state-in-effect': 'off',
-      'react-refresh/only-export-components': 'off',
     },
   },
 ])
