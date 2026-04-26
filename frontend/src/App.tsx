@@ -1,13 +1,12 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { ThemeProvider } from '@mui/material/styles';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import CssBaseline from '@mui/material/CssBaseline';
+import { ThemeProvider } from '@mui/material/styles';
 import theme from './theme';
 import QueryProvider from './app/providers/QueryProvider';
 import { AuthProvider } from './store/AuthContext';
-import { DataProvider } from './store/DataContext';
-import { LoginPage } from './pages/login';
 import ProtectedRoute from './components/Auth/ProtectedRoute';
-import MainPage from './components/MainPage';
+import { LoginPage } from './pages/login';
+import { TimelinePage } from './pages/timeline';
 
 export default function App() {
   return (
@@ -16,17 +15,18 @@ export default function App() {
       <QueryProvider>
         <BrowserRouter>
           <AuthProvider>
-            <DataProvider>
-              <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/" element={
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/"
+                element={
                   <ProtectedRoute>
-                    <MainPage />
+                    <TimelinePage />
                   </ProtectedRoute>
-                } />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </DataProvider>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
           </AuthProvider>
         </BrowserRouter>
       </QueryProvider>

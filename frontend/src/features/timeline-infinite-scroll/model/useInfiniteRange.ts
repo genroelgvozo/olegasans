@@ -1,16 +1,12 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
 import type { Dayjs } from 'dayjs';
+import { DAY_WIDTH, EMPLOYEE_COL_WIDTH } from '../../../shared/config/timeline';
 
 dayjs.locale('ru');
 
-const EXPAND_DAYS = 28;
-const DAY_WIDTH = 80;
-const EMPLOYEE_COL_WIDTH = 180;
-const PRELOAD_THRESHOLD = 14 * DAY_WIDTH; // 2 недели до края — порог подгрузки
-
-export function useTimeline() {
+export function useInfiniteRange() {
   const today = dayjs().startOf('day');
 
   const [rangeStart, setRangeStart] = useState<Dayjs>(() => today.subtract(28, 'day'));
@@ -54,7 +50,7 @@ export function useTimeline() {
       const width = (visibleEnd.diff(visibleStart, 'day') + 1) * DAY_WIDTH - 4;
       return { left, width };
     },
-    [rangeStart, rangeEnd]
+    [rangeStart, rangeEnd],
   );
 
   const dateFromX = useCallback(
@@ -62,7 +58,7 @@ export function useTimeline() {
       const dayIndex = Math.floor(x / DAY_WIDTH);
       return rangeStart.add(dayIndex, 'day');
     },
-    [rangeStart]
+    [rangeStart],
   );
 
   const todayOffset = useMemo(() => {
@@ -81,9 +77,7 @@ export function useTimeline() {
     dateFromX,
     todayOffset,
     pendingScrollAdjust,
-    DAY_WIDTH,
-    EMPLOYEE_COL_WIDTH,
-    EXPAND_DAYS,
-    PRELOAD_THRESHOLD,
   };
 }
+
+export type UseInfiniteRangeReturn = ReturnType<typeof useInfiniteRange>;
