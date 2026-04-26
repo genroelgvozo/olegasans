@@ -1,7 +1,21 @@
-import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { calendarApi, employeesApi, tagsApi, tasksApi, portfoliosApi, jiraApi } from '../api/endpoints';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react';
+import { calendarApi, portfoliosApi, jiraApi, tasksApi } from '../api/endpoints';
 import { useAuth } from './AuthContext';
-import type { DayType, Employee, Tag, Task, Portfolio } from '../types';
+import {
+  useCreateEmployeeMutation,
+  useDeleteEmployeeMutation,
+  useEmployeesQuery,
+  useUpdateEmployeeMutation,
+  type Employee,
+} from '../entities/employee';
+import {
+  useCreateTagMutation,
+  useDeleteTagMutation,
+  useTagsQuery,
+  useUpdateTagMutation,
+  type Tag,
+} from '../entities/tag';
+import type { DayType, Task, Portfolio } from '../types';
 
 interface DataState {
   employees: Employee[];
@@ -34,8 +48,16 @@ const DataContext = createContext<DataState | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [tags, setTags] = useState<Tag[]>([]);
+
+  const employeesQuery = useEmployeesQuery({ enabled: isAuthenticated });
+  const tagsQuery = useTagsQuery({ enabled: isAuthenticated });
+  const createEmployeeMut = useCreateEmployeeMutation();
+  const updateEmployeeMut = useUpdateEmployeeMutation();
+  const deleteEmployeeMut = useDeleteEmployeeMutation();
+  const createTagMut = useCreateTagMutation();
+  const updateTagMut = useUpdateTagMutation();
+  const deleteTagMut = useDeleteTagMutation();
+
   const [tasks, setTasks] = useState<Task[]>([]);
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   const [jiraBaseUrl, setJiraBaseUrl] = useState('');
@@ -68,14 +90,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadEmployees = useCallback(async () => {
-    const { data } = await employeesApi.list();
-    setEmployees(data);
-  }, []);
+    await employeesQuery.refetch();
+  }, [employeesQuery]);
 
   const loadTags = useCallback(async () => {
-    const { data } = await tagsApi.list();
-    setTags(data);
-  }, []);
+    await tagsQuery.refetch();
+  }, [tagsQuery]);
 
   const loadTasks = useCallback(async (startDate?: string, endDate?: string) => {
     if (!startDate || !endDate) {
@@ -121,38 +141,44 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setPortfolios([]);
   }, []);
 
-  const addEmployee = useCallback(async (data: { name: string; position?: string; color?: string }) => {
-    const { data: emp } = await employeesApi.create(data);
-    setEmployees((prev) => [...prev, emp]);
-    return emp;
-  }, []);
+  const addEmployee = useCallback(
+    (data: { name: string; position?: string; color?: string }) => createEmployeeMut.mutateAsync(data),
+    [createEmployeeMut],
+  );
 
-  const updateEmployee = useCallback(async (id: string, data: Partial<Employee>) => {
-    const { data: emp } = await employeesApi.update(id, data);
-    setEmployees((prev) => prev.map((e) => (e.id === id ? emp : e)));
-  }, []);
+  const updateEmployee = useCallback(
+    async (id: string, data: Partial<Employee>) => {
+      await updateEmployeeMut.mutateAsync({ id, data });
+    },
+    [updateEmployeeMut],
+  );
 
-  const deleteEmployee = useCallback(async (id: string) => {
-    await employeesApi.delete(id);
-    setEmployees((prev) => prev.filter((e) => e.id !== id));
-    setTasks((prev) => prev.filter((t) => t.employee_id !== id));
-  }, []);
+  const deleteEmployee = useCallback(
+    async (id: string) => {
+      await deleteEmployeeMut.mutateAsync(id);
+      setTasks((prev) => prev.filter((t) => t.employee_id !== id));
+    },
+    [deleteEmployeeMut],
+  );
 
-  const addTag = useCallback(async (data: { name: string; color?: string }) => {
-    const { data: tag } = await tagsApi.create(data);
-    setTags((prev) => [...prev, tag]);
-    return tag;
-  }, []);
+  const addTag = useCallback(
+    (data: { name: string; color?: string }) => createTagMut.mutateAsync(data),
+    [createTagMut],
+  );
 
-  const updateTag = useCallback(async (id: string, data: Partial<Tag>) => {
-    const { data: tag } = await tagsApi.update(id, data);
-    setTags((prev) => prev.map((t) => (t.id === id ? tag : t)));
-  }, []);
+  const updateTag = useCallback(
+    async (id: string, data: Partial<Tag>) => {
+      await updateTagMut.mutateAsync({ id, data });
+    },
+    [updateTagMut],
+  );
 
-  const deleteTag = useCallback(async (id: string) => {
-    await tagsApi.delete(id);
-    setTags((prev) => prev.filter((t) => t.id !== id));
-  }, []);
+  const deleteTag = useCallback(
+    async (id: string) => {
+      await deleteTagMut.mutateAsync(id);
+    },
+    [deleteTagMut],
+  );
 
   const addTask = useCallback(async (data: { title: string; employee_id: string; start_date: string; end_date: string; tag_ids?: string[]; portfolio_id?: string | null }) => {
     const { data: task } = await tasksApi.create(data);
@@ -177,14 +203,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isAuthenticated) {
-      loadEmployees();
-      loadTags();
       loadPortfolios();
       jiraApi.status().then(({ data }) => setJiraBaseUrl(data.base_url || '')).catch(() => {});
       const y = new Date().getFullYear();
       ensureCalendarYears([y - 1, y, y + 1]);
     }
-  }, [isAuthenticated, loadEmployees, loadTags, loadPortfolios, ensureCalendarYears]);
+  }, [isAuthenticated, loadPortfolios, ensureCalendarYears]);
+
+  const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data]);
+  const tags = useMemo(() => tagsQuery.data ?? [], [tagsQuery.data]);
 
   return (
     <DataContext.Provider value={{

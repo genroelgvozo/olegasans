@@ -1,16 +1,7 @@
-export interface Employee {
-  id: string;
-  name: string;
-  position: string | null;
-  color: string;
-  created_at: string;
-}
+export type { Employee } from '../entities/employee';
+export type { Tag } from '../entities/tag';
 
-export interface Tag {
-  id: string;
-  name: string;
-  color: string;
-}
+import type { Tag } from '../entities/tag';
 
 export interface Task {
   id: string;
@@ -22,7 +13,6 @@ export interface Task {
   portfolio: { id: string; jira_key: string; summary: string; color: string } | null;
   created_at: string;
 }
-
 
 export interface Portfolio {
   id: string;
