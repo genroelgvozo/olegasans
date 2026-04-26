@@ -1,9 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.errors import register_exception_handlers
+from app.core.logging import install as install_logging
 from app.routers import auth, calendar, employees, jira, portfolios, tags, tasks
 
 app = FastAPI(title="OlegAsana", version="0.1.0")
+
+install_logging(app)
+register_exception_handlers(app)
 
 app.add_middleware(
     CORSMiddleware,

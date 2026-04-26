@@ -1,9 +1,1 @@
-import axios from 'axios';
-
-const api = axios.create({
-  baseURL: '/api',
-  withCredentials: true,
-  paramsSerializer: { indexes: null },
-});
-
-export default api;
+export { api as default, api, setUnauthorizedHandler } from '../shared/api/client';
