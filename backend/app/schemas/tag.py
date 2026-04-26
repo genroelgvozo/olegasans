@@ -1,21 +1,3 @@
-import uuid
+from app.modules.tags.schemas import TagCreate, TagResponse, TagUpdate
 
-from pydantic import BaseModel
-
-
-class TagCreate(BaseModel):
-    name: str
-    color: str = "#9c27b0"
-
-
-class TagUpdate(BaseModel):
-    name: str | None = None
-    color: str | None = None
-
-
-class TagResponse(BaseModel):
-    id: uuid.UUID
-    name: str
-    color: str
-
-    model_config = {"from_attributes": True}
+__all__ = ["TagCreate", "TagResponse", "TagUpdate"]

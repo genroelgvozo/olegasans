@@ -3,13 +3,13 @@ from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database import Base, get_db
 from app.core.security import hash_password
 from app.main import app
-from app.models.user import User
+from app.modules.users.models import User
 
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
@@ -47,15 +47,28 @@ def db_engine():
 
 @pytest.fixture()
 def db_session(db_engine) -> Generator[Session, None, None]:
+    """Each test gets a session bound to a connection inside an outer transaction.
+    Sessions can call .commit() inside the test — they only release a SAVEPOINT,
+    not the outer transaction, which is rolled back at teardown.
+    """
     connection = db_engine.connect()
     transaction = connection.begin()
     TestingSession = sessionmaker(bind=connection, expire_on_commit=False)
     session = TestingSession()
+    nested = connection.begin_nested()
+
+    @event.listens_for(session, "after_transaction_end")
+    def _restart_savepoint(sess, trans):
+        nonlocal nested
+        if trans.nested and not trans._parent.nested:
+            nested = connection.begin_nested()
+
     try:
         yield session
     finally:
         session.close()
-        transaction.rollback()
+        if transaction.is_active:
+            transaction.rollback()
         connection.close()
 
 
@@ -76,7 +89,7 @@ def client(db_session) -> Generator[TestClient, None, None]:
 def auth_user(db_session) -> User:
     user = User(email="test@example.com", password_hash=hash_password("password123"))
     db_session.add(user)
-    db_session.flush()
+    db_session.commit()
     db_session.refresh(user)
     return user
 

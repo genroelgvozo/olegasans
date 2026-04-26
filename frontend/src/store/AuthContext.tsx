@@ -1,5 +1,13 @@
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
-import { authApi } from '../api/endpoints';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { setUnauthorizedHandler } from '../shared/api/client';
+import {
+  useCurrentUser,
+  useLoginMutation,
+  useLogoutMutation,
+  useRegisterMutation,
+  userKeys,
+} from '../entities/user';
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -12,36 +20,37 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const qc = useQueryClient();
+  const { data, isLoading } = useCurrentUser();
+  const loginMut = useLoginMutation();
+  const registerMut = useRegisterMutation();
+  const logoutMut = useLogoutMutation();
 
   useEffect(() => {
-    authApi.me()
-      .then(() => setIsAuthenticated(true))
-      .catch(() => setIsAuthenticated(false))
-      .finally(() => setIsLoading(false));
-  }, []);
+    setUnauthorizedHandler(() => {
+      qc.setQueryData(userKeys.current, null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [qc]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    await authApi.login(email, password);
-    setIsAuthenticated(true);
-  }, []);
-
-  const register = useCallback(async (email: string, password: string) => {
-    await authApi.register(email, password);
-    setIsAuthenticated(true);
-  }, []);
-
-  const logout = useCallback(async () => {
-    await authApi.logout().catch(() => {});
-    setIsAuthenticated(false);
-  }, []);
-
-  return (
-    <AuthContext.Provider value={{ isAuthenticated, isLoading, login, register, logout }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthState>(
+    () => ({
+      isAuthenticated: !!data,
+      isLoading,
+      login: async (email, password) => {
+        await loginMut.mutateAsync({ email, password });
+      },
+      register: async (email, password) => {
+        await registerMut.mutateAsync({ email, password });
+      },
+      logout: () => {
+        logoutMut.mutate();
+      },
+    }),
+    [data, isLoading, loginMut, registerMut, logoutMut],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

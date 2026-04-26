@@ -5,7 +5,7 @@ import theme from './theme';
 import QueryProvider from './app/providers/QueryProvider';
 import { AuthProvider } from './store/AuthContext';
 import { DataProvider } from './store/DataContext';
-import LoginForm from './components/Auth/LoginForm';
+import { LoginPage } from './pages/login';
 import ProtectedRoute from './components/Auth/ProtectedRoute';
 import MainPage from './components/MainPage';
 
@@ -14,11 +14,11 @@ export default function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <QueryProvider>
-        <AuthProvider>
-          <DataProvider>
-            <BrowserRouter>
+        <BrowserRouter>
+          <AuthProvider>
+            <DataProvider>
               <Routes>
-                <Route path="/login" element={<LoginForm />} />
+                <Route path="/login" element={<LoginPage />} />
                 <Route path="/" element={
                   <ProtectedRoute>
                     <MainPage />
@@ -26,9 +26,9 @@ export default function App() {
                 } />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </BrowserRouter>
-          </DataProvider>
-        </AuthProvider>
+            </DataProvider>
+          </AuthProvider>
+        </BrowserRouter>
       </QueryProvider>
     </ThemeProvider>
   );
