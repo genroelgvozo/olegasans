@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
+from fastapi import Response
 from jose import jwt, JWTError
 
 from app.config import settings
@@ -33,3 +34,20 @@ def decode_token(token: str, expected_type: str = "access") -> str | None:
         return payload.get("sub")
     except JWTError:
         return None
+
+
+ACCESS_MAX_AGE = settings.access_token_expire_minutes * 60
+REFRESH_MAX_AGE = settings.refresh_token_expire_days * 86400
+
+
+def set_auth_cookies(response: Response, user_id: uuid.UUID) -> None:
+    access = create_access_token(user_id)
+    refresh = create_refresh_token(user_id)
+    response.set_cookie(
+        "access_token", access, httponly=True, samesite="lax",
+        path="/api", max_age=ACCESS_MAX_AGE,
+    )
+    response.set_cookie(
+        "refresh_token", refresh, httponly=True, samesite="lax",
+        path="/api/auth", max_age=REFRESH_MAX_AGE,
+    )

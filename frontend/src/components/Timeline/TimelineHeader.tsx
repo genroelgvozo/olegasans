@@ -1,14 +1,18 @@
-import { Box, Typography } from '@mui/material';
+import { Fragment } from 'react';
+import { Box, Tooltip, Typography } from '@mui/material';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
+import type { DayType } from '../../types';
+import { computeDayBg, computeDayLabel } from './dayStyle';
 
 interface Props {
   days: Dayjs[];
   dayWidth: number;
   employeeColWidth: number;
+  calendarDays: Map<string, DayType>;
 }
 
-export default function TimelineHeader({ days, dayWidth, employeeColWidth }: Props) {
+export default function TimelineHeader({ days, dayWidth, employeeColWidth, calendarDays }: Props) {
   const today = dayjs().startOf('day');
 
   return (
@@ -18,11 +22,12 @@ export default function TimelineHeader({ days, dayWidth, employeeColWidth }: Pro
       </Box>
       <Box sx={{ display: 'flex' }}>
         {days.map((day) => {
-          const isWeekend = day.day() === 0 || day.day() === 6;
+          const key = day.format('YYYY-MM-DD');
           const isToday = day.isSame(today, 'day');
-          return (
+          const calBg = computeDayBg(day, calendarDays);
+          const tip = computeDayLabel(day, calendarDays);
+          const cell = (
             <Box
-              key={day.format('YYYY-MM-DD')}
               sx={{
                 width: dayWidth,
                 minWidth: dayWidth,
@@ -30,7 +35,7 @@ export default function TimelineHeader({ days, dayWidth, employeeColWidth }: Pro
                 py: 0.5,
                 borderRight: '1px solid',
                 borderColor: 'divider',
-                bgcolor: isToday ? 'primary.light' : isWeekend ? 'action.hover' : 'transparent',
+                bgcolor: isToday ? 'primary.light' : (calBg ?? 'transparent'),
               }}
             >
               <Typography variant="caption" display="block" fontWeight={isToday ? 700 : 400} color={isToday ? 'primary.contrastText' : 'text.secondary'}>
@@ -45,6 +50,11 @@ export default function TimelineHeader({ days, dayWidth, employeeColWidth }: Pro
                 </Typography>
               )}
             </Box>
+          );
+          return (
+            <Fragment key={key}>
+              {tip ? <Tooltip title={tip} placement="top" arrow>{cell}</Tooltip> : cell}
+            </Fragment>
           );
         })}
       </Box>

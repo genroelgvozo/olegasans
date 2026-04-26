@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     jira_base_url: str = "https://jira.hh.ru"
     jira_bot_token: str = ""
+    calendar_api_base_url: str = "https://isdayoff.ru"
+    calendar_api_timeout: float = 5.0
 
     class Config:
         env_file = ".env"

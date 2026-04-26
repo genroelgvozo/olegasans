@@ -23,6 +23,12 @@ export function useTimeline() {
     return Array.from({ length: count }, (_, i) => rangeStart.add(i, 'day'));
   }, [rangeStart, rangeEnd]);
 
+  const yearsInRange = useMemo(() => {
+    const set = new Set<number>();
+    for (let y = rangeStart.year(); y <= rangeEnd.year(); y++) set.add(y);
+    return Array.from(set);
+  }, [rangeStart, rangeEnd]);
+
   const expandLeft = useCallback((numDays: number) => {
     pendingScrollAdjust.current = numDays * DAY_WIDTH;
     setRangeStart((prev) => prev.subtract(numDays, 'day'));
@@ -65,6 +71,7 @@ export function useTimeline() {
 
   return {
     days,
+    yearsInRange,
     rangeStart,
     rangeEnd,
     expandLeft,

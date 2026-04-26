@@ -7,6 +7,7 @@ import TimelineHeader from './TimelineHeader';
 import EmployeeRow from './EmployeeRow';
 import PortfolioRow from './PortfolioRow';
 import TaskModal from '../TaskModal';
+import { computeDayBg } from './dayStyle';
 import type { Task, Employee } from '../../types';
 import type { Dayjs } from 'dayjs';
 
@@ -27,6 +28,7 @@ interface QuickCreate {
 
 export interface TimelineProps {
   days: Dayjs[];
+  yearsInRange: number[];
   rangeStart: Dayjs;
   rangeEnd: Dayjs;
   expandLeft: (numDays: number) => void;
@@ -42,8 +44,8 @@ export interface TimelineProps {
   PRELOAD_THRESHOLD: number;
 }
 
-export default function Timeline({ days, rangeStart, rangeEnd, expandLeft, expandRight, scrollToToday, getTaskPosition, dateFromX, todayOffset, pendingScrollAdjust, DAY_WIDTH, EMPLOYEE_COL_WIDTH, EXPAND_DAYS, PRELOAD_THRESHOLD }: TimelineProps) {
-  const { employees, tasks, portfolios, jiraBaseUrl, loadTasks, moveTask, addTask, isLoading } = useData();
+export default function Timeline({ days, yearsInRange, rangeStart, rangeEnd, expandLeft, expandRight, scrollToToday, getTaskPosition, dateFromX, todayOffset, pendingScrollAdjust, DAY_WIDTH, EMPLOYEE_COL_WIDTH, EXPAND_DAYS, PRELOAD_THRESHOLD }: TimelineProps) {
+  const { employees, tasks, portfolios, jiraBaseUrl, loadTasks, moveTask, addTask, isLoading, calendarDays, ensureCalendarYears } = useData();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [editTask, setEditTask] = useState<Task | null>(null);
   const [createData, setCreateData] = useState<{ employee_id: string; start_date: string; end_date: string } | null>(null);
@@ -83,6 +85,11 @@ export default function Timeline({ days, rangeStart, rangeEnd, expandLeft, expan
     scrollToToday(container);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Догрузка производственного календаря для текущего диапазона
+  useEffect(() => {
+    ensureCalendarYears(yearsInRange);
+  }, [yearsInRange, ensureCalendarYears]);
 
   // Compensate scroll position when days are prepended (expandLeft)
   useLayoutEffect(() => {
@@ -303,8 +310,39 @@ export default function Timeline({ days, rangeStart, rangeEnd, expandLeft, expan
 
       {/* Grid */}
       <Box ref={scrollRef} sx={{ flexGrow: 1, overflow: 'auto', position: 'relative' }}>
-        <Box ref={gridRef} sx={{ position: 'relative', minWidth: EMPLOYEE_COL_WIDTH + days.length * DAY_WIDTH }}>
-          <TimelineHeader days={days} dayWidth={DAY_WIDTH} employeeColWidth={EMPLOYEE_COL_WIDTH} />
+        <Box ref={gridRef} sx={{ position: 'relative', isolation: 'isolate', minWidth: EMPLOYEE_COL_WIDTH + days.length * DAY_WIDTH }}>
+          {/* Подсветка колонок (праздники / выходные) под строками сотрудников и портфолио.
+              zIndex: -1 + isolation: isolate на родителе — слой уходит за границы ячеек,
+              но остаётся внутри собственного stacking context (не вылезает за пределы таймлайна). */}
+          <Box sx={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: EMPLOYEE_COL_WIDTH,
+            width: days.length * DAY_WIDTH,
+            pointerEvents: 'none',
+            zIndex: -1,
+          }}>
+            {days.map((day, i) => {
+              const bg = computeDayBg(day, calendarDays);
+              if (!bg) return null;
+              return (
+                <Box
+                  key={day.format('YYYY-MM-DD')}
+                  sx={{
+                    position: 'absolute',
+                    left: i * DAY_WIDTH,
+                    top: 0,
+                    bottom: 0,
+                    width: DAY_WIDTH,
+                    bgcolor: bg,
+                  }}
+                />
+              );
+            })}
+          </Box>
+
+          <TimelineHeader days={days} dayWidth={DAY_WIDTH} employeeColWidth={EMPLOYEE_COL_WIDTH} calendarDays={calendarDays} />
 
           {/* Today marker */}
           <Box sx={{

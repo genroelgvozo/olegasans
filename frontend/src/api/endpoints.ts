@@ -1,5 +1,5 @@
 import api from './client';
-import type { Employee, Tag, Task, Portfolio } from '../types';
+import type { CalendarResponse, Employee, Tag, Task, Portfolio } from '../types';
 
 export const authApi = {
   register: (email: string, password: string) =>
@@ -49,4 +49,9 @@ export const portfoliosApi = {
 
 export const jiraApi = {
   status: () => api.get<{ configured: boolean; base_url: string }>('/jira/status'),
+};
+
+export const calendarApi = {
+  get: (years: number[]) =>
+    api.get<CalendarResponse>('/calendar', { params: { years } }),
 };

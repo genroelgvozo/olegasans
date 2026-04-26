@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { employeesApi, tagsApi, tasksApi, portfoliosApi, jiraApi } from '../api/endpoints';
+import { calendarApi, employeesApi, tagsApi, tasksApi, portfoliosApi, jiraApi } from '../api/endpoints';
 import { useAuth } from './AuthContext';
-import type { Employee, Tag, Task, Portfolio } from '../types';
+import type { DayType, Employee, Tag, Task, Portfolio } from '../types';
 
 interface DataState {
   employees: Employee[];
@@ -10,6 +10,8 @@ interface DataState {
   portfolios: Portfolio[];
   jiraBaseUrl: string;
   isLoading: boolean;
+  calendarDays: Map<string, DayType>;
+  ensureCalendarYears: (years: number[]) => Promise<void>;
   loadEmployees: () => Promise<void>;
   loadTags: () => Promise<void>;
   loadTasks: (startDate?: string, endDate?: string) => Promise<void>;
@@ -38,8 +40,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   const [jiraBaseUrl, setJiraBaseUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [calendarDays, setCalendarDays] = useState<Map<string, DayType>>(new Map());
 
   const loadedRangeRef = useRef<{ start: string; end: string } | null>(null);
+  const loadedYearsRef = useRef<Set<number>>(new Set());
+  const inflightYearsRef = useRef<Set<number>>(new Set());
+
+  const ensureCalendarYears = useCallback(async (years: number[]) => {
+    const need = years.filter(
+      (y) => !loadedYearsRef.current.has(y) && !inflightYearsRef.current.has(y),
+    );
+    if (need.length === 0) return;
+    need.forEach((y) => inflightYearsRef.current.add(y));
+    try {
+      const { data } = await calendarApi.get(need);
+      setCalendarDays((prev) => {
+        const next = new Map(prev);
+        data.years.forEach((y) => y.days.forEach((d) => next.set(d.date, d.type)));
+        return next;
+      });
+      data.years.forEach((y) => loadedYearsRef.current.add(y.year));
+    } catch {
+      // Silent: TimelineHeader падает на fallback (только сб/вс)
+    } finally {
+      need.forEach((y) => inflightYearsRef.current.delete(y));
+    }
+  }, []);
 
   const loadEmployees = useCallback(async () => {
     const { data } = await employeesApi.list();
@@ -155,12 +181,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
       loadTags();
       loadPortfolios();
       jiraApi.status().then(({ data }) => setJiraBaseUrl(data.base_url || '')).catch(() => {});
+      const y = new Date().getFullYear();
+      ensureCalendarYears([y - 1, y, y + 1]);
     }
-  }, [isAuthenticated, loadEmployees, loadTags, loadPortfolios]);
+  }, [isAuthenticated, loadEmployees, loadTags, loadPortfolios, ensureCalendarYears]);
 
   return (
     <DataContext.Provider value={{
       employees, tags, tasks, portfolios, jiraBaseUrl, isLoading,
+      calendarDays, ensureCalendarYears,
       loadEmployees, loadTags, loadTasks, loadPortfolios, syncPortfolios, clearPortfolios,
       addEmployee, updateEmployee, deleteEmployee,
       addTag, updateTag, deleteTag,

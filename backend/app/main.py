@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, employees, tasks, tags, jira, portfolios
+from app.routers import auth, calendar, employees, jira, portfolios, tags, tasks
 
 app = FastAPI(title="OlegAsana", version="0.1.0")
 
@@ -19,6 +19,7 @@ app.include_router(tasks.router)
 app.include_router(tags.router)
 app.include_router(jira.router)
 app.include_router(portfolios.router)
+app.include_router(calendar.router)
 
 
 @app.get("/api/health")
