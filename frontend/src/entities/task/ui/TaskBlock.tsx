@@ -15,6 +15,7 @@ export default function TaskBlock({ task, left, width, onClick, onDragStart, onR
     <Paper
       elevation={2}
       draggable
+      data-task={task.id}
       onDragStart={(e) => onDragStart(e, task)}
       onClick={(e) => { e.stopPropagation(); onClick(task); }}
       sx={{
@@ -23,7 +24,7 @@ export default function TaskBlock({ task, left, width, onClick, onDragStart, onR
         top: 4,
         width,
         height: 'calc(100% - 8px)',
-        bgcolor: 'primary.main',
+        bgcolor: task.portfolio?.color ?? 'primary.main',
         color: 'primary.contrastText',
         px: 1,
         py: 0.5,
@@ -35,7 +36,6 @@ export default function TaskBlock({ task, left, width, onClick, onDragStart, onR
         '&:hover': { opacity: 0.9 },
         borderRadius: 1,
         userSelect: 'none',
-        ...(task.portfolio && { borderLeft: `4px solid ${task.portfolio.color}` }),
       }}
     >
       <Typography variant="caption" fontWeight={600} noWrap>
